@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Angular Todo Benchmark</title>
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #ffffff;
+            color: #000000;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .title {
+            font-size: 24px;
+            color: #dd0031;
+        }
+        .timer {
+            font-size: 18px;
+            color: #dd0031;
+        }
+        .add-form {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        input, select, button {
+            padding: 8px;
+            border: 1px solid #dd0031;
+            background-color: #ffffff;
+            color: #000000;
+            border-radius: 4px;
+        }
+        button {
+            cursor: pointer;
+            background-color: #dd0031;
+            border-color: #dd0031;
+            color: #ffffff;
+        }
+        button:hover {
+            background-color: #b30026;
+        }
+        .filters {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        .bulk-buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .task-list {
+            list-style: none;
+            padding: 0;
+        }
+        .task-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+            border: 1px solid #e0e0e0;
+            margin-bottom: 5px;
+            background-color: #ffffff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .task-item.done .task-name {
+            text-decoration: line-through;
+        }
+        .priority-badge {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        .priority-High { background-color: #ff4444; color: white; }
+        .priority-Medium { background-color: #ffaa44; }
+        .priority-Low { background-color: #44ff44; }
+        .edit-input {
+            flex: 1;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="app"></div>
+    <script>
+        let state = {
+            tasks: [],
+            filter: 'All',
+            newTaskName: '',
+            newTaskPriority: 'Medium',
+            timer: '',
+            editId: null,
+            editName: '',
+            editPriority: ''
+        };
+
+        function escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, m => map[m]);
+        }
+
+        function addTask(name, priority) {
+            const id = Date.now() + Math.random();
+            state.tasks.push({ id, name, priority, done: false });
+            render();
+        }
+
+        function toggleTask(id) {
+            const task = state.tasks.find(t => t.id === id);
+            if (task) task.done = !task.done;
+            render();
+        }
+
+        function editTask(id, name, priority) {
+            const task = state.tasks.find(t => t.id === id);
+            if (task) {
+                task.name = name;
+                task.priority = priority;
+            }
+            state.editId = null;
+            render();
+        }
+
+        function deleteTask(id) {
+            state.tasks = state.tasks.filter(t => t.id !== id);
+            render();
+        }
+
+        function setFilter(f) {
+            state.filter = f;
+            render();
+        }
+
+        function bulkRender(count) {
+            const start = performance.now();
+            const newTasks = [];
+            for (let i = 0; i < count; i++) {
+                newTasks.push({
+                    id: Date.now() + Math.random() + i,
+                    name: `Task ${i + 1}`,
+                    priority: ['High', 'Medium', 'Low'][Math.floor(Math.random() * 3)],
+                    done: false
+                });
+            }
+            state.tasks.push(...newTasks);
+            setTimeout(() => {
+                const end = performance.now();
+                state.timer = `Render ${count}: ${(end - start).toFixed(2)}ms`;
+                render();
+            }, 0);
+        }
+
+        function bulkUpdate(count) {
+            const start = performance.now();
+            for (let i = 0; i < Math.min(count, state.tasks.length); i++) {
+                state.tasks[i].name += ' Updated';
+            }
+            setTimeout(() => {
+                const end = performance.now();
+                state.timer = `Update ${count}: ${(end - start).toFixed(2)}ms`;
+                render();
+            }, 0);
+        }
+
+        function bulkDelete(count) {
+            const start = performance.now();
+            state.tasks.splice(0, Math.min(count, state.tasks.length));
+            setTimeout(() => {
+                const end = performance.now();
+                state.timer = `Delete ${count}: ${(end - start).toFixed(2)}ms`;
+                render();
+            }, 0);
+        }
+
+        function handleAdd() {
+            if (state.newTaskName.trim()) {
+                addTask(state.newTaskName.trim(), state.newTaskPriority);
+                state.newTaskName = '';
+                document.getElementById('task-input').focus();
+            }
+        }
+
+        function handleKeyDown(e) {
+            if (e.key === 'Enter') {
+                handleAdd();
+            }
+        }
+
+        function startEdit(id, name, priority) {
+            state.editId = id;
+            state.editName = name;
+            state.editPriority = priority;
+            render();
+        }
+
+        function render() {
+            const filteredTasks = state.filter === 'All' ? state.tasks : state.tasks.filter(t => t.priority === state.filter);
+            const stats = {
+                total: state.tasks.length,
+                active: state.tasks.filter(t => !t.done).length,
+                done: state.tasks.filter(t => t.done).length,
+                high: state.tasks.filter(t => t.priority === 'High').length
+            };
+
+            let html = `
+                <div class="header">
+                    <h1 class="title">Angular Todo Benchmark</h1>
+                    <div class="timer">${escapeHtml(state.timer)}</div>
+                </div>
+                <div class="add-form">
+                    <input
+                        id="task-input"
+                        type="text"
+                        placeholder="Task name"
+                        value="${escapeHtml(state.newTaskName)}"
+                        oninput="state.newTaskName = this.value"
+                        onkeydown="handleKeyDown(event)"
+                    />
+                    <select
+                        value="${state.newTaskPriority}"
+                        onchange="state.newTaskPriority = this.value"
+                    >
+                        <option value="High">High</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Low">Low</option>
+                    </select>
+                    <button onclick="handleAdd()">Add Task</button>
+                </div>
+                <div class="filters">
+                    ${['All', 'High', 'Medium', 'Low'].map(f => `
+                        <button
+                            onclick="setFilter('${f}')"
+                            style="background-color: ${state.filter === f ? '#dd0031' : '#ffffff'}; color: ${state.filter === f ? '#ffffff' : '#000000'}"
+                        >
+                            ${f}
+                        </button>
+                    `).join('')}
+                </div>
+                <div class="stats">
+                    <span>Total: ${stats.total}</span>
+                    <span>Active: ${stats.active}</span>
+                    <span>Done: ${stats.done}</span>
+                    <span>High Priority: ${stats.high}</span>
+                </div>
+                <div class="bulk-buttons">
+                    <button onclick="bulkRender(100)">Render 100</button>
+                    <button onclick="bulkRender(500)">Render 500</button>
+                    <button onclick="bulkRender(1000)">Render 1000</button>
+                    <button onclick="bulkUpdate(50)">Update 50</button>
+                    <button onclick="bulkDelete(50)">Delete 50</button>
+                </div>
+                <ul class="task-list">
+                    ${filteredTasks.map(task => {
+                        if (state.editId === task.id) {
+                            return `
+                                <li class="task-item">
+                                    <input
+                                        class="edit-input"
+                                        value="${escapeHtml(state.editName)}"
+                                        oninput="state.editName = this.value"
+                                        onkeydown="if(event.key === 'Enter') editTask(${task.id}, state.editName, state.editPriority); else if(event.key === 'Escape') { state.editId = null; render(); }"
+                                    />
+                                    <select
+                                        value="${state.editPriority}"
+                                        onchange="state.editPriority = this.value"
+                                    >
+                                        <option value="High">High</option>
+                                        <option value="Medium">Medium</option>
+                                        <option value="Low">Low</option>
+                                    </select>
+                                    <button onclick="editTask(${task.id}, state.editName, state.editPriority)">Save</button>
+                                </li>
+                            `;
+                        } else {
+                            return `
+                                <li class="task-item ${task.done ? 'done' : ''}">
+                                    <input
+                                        type="checkbox"
+                                        ${task.done ? 'checked' : ''}
+                                        onclick="toggleTask(${task.id})"
+                                    />
+                                    <span class="task-name">${escapeHtml(task.name)}</span>
+                                    <span class="priority-badge priority-${task.priority}">${task.priority}</span>
+                                    <button onclick="startEdit(${task.id}, '${escapeHtml(task.name)}', '${task.priority}')">Edit</button>
+                                    <button onclick="deleteTask(${task.id})">Delete</button>
+                                </li>
+                            `;
+                        }
+                    }).join('')}
+                </ul>
+            `;
+
+            document.getElementById('app').innerHTML = html;
+        }
+
+        // Initial render
+        render();
+
+        // Focus input
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('task-input').focus();
+        });
+    </script>
+</body>
+</html>

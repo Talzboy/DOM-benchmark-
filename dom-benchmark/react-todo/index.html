@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>React Todo Benchmark</title>
+    <style>
+        body {
+            font-family: 'Courier New', monospace;
+            background-color: #0f0f13;
+            color: #ffffff;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .title {
+            font-size: 24px;
+            color: #6c63ff;
+        }
+        .timer {
+            font-size: 18px;
+            color: #6c63ff;
+        }
+        .add-form {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        input, select, button {
+            padding: 8px;
+            border: 1px solid #6c63ff;
+            background-color: #1a1a1a;
+            color: #ffffff;
+            border-radius: 4px;
+        }
+        button {
+            cursor: pointer;
+            background-color: #6c63ff;
+            border-color: #6c63ff;
+        }
+        button:hover {
+            background-color: #5a52e0;
+        }
+        .filters {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        .bulk-buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .task-list {
+            list-style: none;
+            padding: 0;
+        }
+        .task-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+            border: 1px solid #333;
+            margin-bottom: 5px;
+            background-color: #1a1a1a;
+        }
+        .task-item.done .task-name {
+            text-decoration: line-through;
+        }
+        .priority-badge {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        .priority-High { background-color: #ff4444; }
+        .priority-Medium { background-color: #ffaa44; }
+        .priority-Low { background-color: #44ff44; }
+        .edit-input {
+            flex: 1;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script type="text/babel">
+        const { useState, useCallback, useMemo, useEffect, useRef } = React;
+
+        const TaskItem = React.memo(({ task, onToggle, onEdit, onDelete }) => {
+            const [isEditing, setIsEditing] = useState(false);
+            const [editName, setEditName] = useState(task.name);
+            const [editPriority, setEditPriority] = useState(task.priority);
+
+            const handleSave = useCallback(() => {
+                onEdit(task.id, editName, editPriority);
+                setIsEditing(false);
+            }, [task.id, editName, editPriority, onEdit]);
+
+            const handleKeyDown = useCallback((e) => {
+                if (e.key === 'Enter') {
+                    handleSave();
+                } else if (e.key === 'Escape') {
+                    setEditName(task.name);
+                    setEditPriority(task.priority);
+                    setIsEditing(false);
+                }
+            }, [handleSave, task.name, task.priority]);
+
+            return (
+                <li className={`task-item ${task.done ? 'done' : ''}`}>
+                    <input
+                        type="checkbox"
+                        checked={task.done}
+                        onChange={() => onToggle(task.id)}
+                    />
+                    {isEditing ? (
+                        <>
+                            <input
+                                className="edit-input"
+                                value={editName}
+                                onChange={(e) => setEditName(e.target.value)}
+                                onKeyDown={handleKeyDown}
+                            />
+                            <select
+                                value={editPriority}
+                                onChange={(e) => setEditPriority(e.target.value)}
+                            >
+                                <option value="High">High</option>
+                                <option value="Medium">Medium</option>
+                                <option value="Low">Low</option>
+                            </select>
+                            <button onClick={handleSave}>Save</button>
+                        </>
+                    ) : (
+                        <>
+                            <span className="task-name">{task.name}</span>
+                            <span className={`priority-badge priority-${task.priority}`}>{task.priority}</span>
+                            <button onClick={() => setIsEditing(true)}>Edit</button>
+                        </>
+                    )}
+                    <button onClick={() => onDelete(task.id)}>Delete</button>
+                </li>
+            );
+        });
+
+        const App = () => {
+            const [tasks, setTasks] = useState([]);
+            const [filter, setFilter] = useState('All');
+            const [newTaskName, setNewTaskName] = useState('');
+            const [newTaskPriority, setNewTaskPriority] = useState('Medium');
+            const [timer, setTimer] = useState('');
+            const inputRef = useRef();
+
+            const addTask = useCallback((name, priority) => {
+                const id = Date.now() + Math.random();
+                setTasks(prev => [...prev, { id, name, priority, done: false }]);
+            }, []);
+
+            const toggleTask = useCallback((id) => {
+                setTasks(prev => prev.map(task => 
+                    task.id === id ? { ...task, done: !task.done } : task
+                ));
+            }, []);
+
+            const editTask = useCallback((id, name, priority) => {
+                setTasks(prev => prev.map(task => 
+                    task.id === id ? { ...task, name, priority } : task
+                ));
+            }, []);
+
+            const deleteTask = useCallback((id) => {
+                setTasks(prev => prev.filter(task => task.id !== id));
+            }, []);
+
+            const filteredTasks = useMemo(() => {
+                if (filter === 'All') return tasks;
+                return tasks.filter(task => task.priority === filter);
+            }, [tasks, filter]);
+
+            const stats = useMemo(() => {
+                const total = tasks.length;
+                const active = tasks.filter(t => !t.done).length;
+                const done = total - active;
+                const high = tasks.filter(t => t.priority === 'High').length;
+                return { total, active, done, high };
+            }, [tasks]);
+
+            const bulkRender = useCallback((count) => {
+                const start = performance.now();
+                const newTasks = [];
+                for (let i = 0; i < count; i++) {
+                    newTasks.push({
+                        id: Date.now() + Math.random() + i,
+                        name: `Task ${i + 1}`,
+                        priority: ['High', 'Medium', 'Low'][Math.floor(Math.random() * 3)],
+                        done: false
+                    });
+                }
+                setTasks(prev => [...prev, ...newTasks]);
+                setTimeout(() => {
+                    const end = performance.now();
+                    setTimer(`Render ${count}: ${(end - start).toFixed(2)}ms`);
+                }, 0);
+            }, []);
+
+            const bulkUpdate = useCallback((count) => {
+                const start = performance.now();
+                setTasks(prev => prev.map((task, index) => 
+                    index < count ? { ...task, name: task.name + ' Updated' } : task
+                ));
+                setTimeout(() => {
+                    const end = performance.now();
+                    setTimer(`Update ${count}: ${(end - start).toFixed(2)}ms`);
+                }, 0);
+            }, []);
+
+            const bulkDelete = useCallback((count) => {
+                const start = performance.now();
+                setTasks(prev => prev.slice(count));
+                setTimeout(() => {
+                    const end = performance.now();
+                    setTimer(`Delete ${count}: ${(end - start).toFixed(2)}ms`);
+                }, 0);
+            }, []);
+
+            const handleAdd = useCallback(() => {
+                if (newTaskName.trim()) {
+                    addTask(newTaskName.trim(), newTaskPriority);
+                    setNewTaskName('');
+                    inputRef.current.focus();
+                }
+            }, [newTaskName, newTaskPriority, addTask]);
+
+            const handleKeyDown = useCallback((e) => {
+                if (e.key === 'Enter') {
+                    handleAdd();
+                }
+            }, [handleAdd]);
+
+            useEffect(() => {
+                inputRef.current.focus();
+            }, []);
+
+            return (
+                <div className="container">
+                    <div className="header">
+                        <h1 className="title">React Todo Benchmark</h1>
+                        <div className="timer">{timer}</div>
+                    </div>
+                    <div className="add-form">
+                        <input
+                            ref={inputRef}
+                            type="text"
+                            placeholder="Task name"
+                            value={newTaskName}
+                            onChange={(e) => setNewTaskName(e.target.value)}
+                            onKeyDown={handleKeyDown}
+                        />
+                        <select
+                            value={newTaskPriority}
+                            onChange={(e) => setNewTaskPriority(e.target.value)}
+                        >
+                            <option value="High">High</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Low">Low</option>
+                        </select>
+                        <button onClick={handleAdd}>Add Task</button>
+                    </div>
+                    <div className="filters">
+                        {['All', 'High', 'Medium', 'Low'].map(f => (
+                            <button
+                                key={f}
+                                onClick={() => setFilter(f)}
+                                style={{ backgroundColor: filter === f ? '#6c63ff' : '#1a1a1a' }}
+                            >
+                                {f}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="stats">
+                        <span>Total: {stats.total}</span>
+                        <span>Active: {stats.active}</span>
+                        <span>Done: {stats.done}</span>
+                        <span>High Priority: {stats.high}</span>
+                    </div>
+                    <div className="bulk-buttons">
+                        <button onClick={() => bulkRender(100)}>Render 100</button>
+                        <button onClick={() => bulkRender(500)}>Render 500</button>
+                        <button onClick={() => bulkRender(1000)}>Render 1000</button>
+                        <button onClick={() => bulkUpdate(50)}>Update 50</button>
+                        <button onClick={() => bulkDelete(50)}>Delete 50</button>
+                    </div>
+                    <ul className="task-list">
+                        {filteredTasks.map(task => (
+                            <TaskItem
+                                key={task.id}
+                                task={task}
+                                onToggle={toggleTask}
+                                onEdit={editTask}
+                                onDelete={deleteTask}
+                            />
+                        ))}
+                    </ul>
+                </div>
+            );
+        };
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>

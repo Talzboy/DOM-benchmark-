@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vue Todo Benchmark</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0d1117;
+            color: #ffffff;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .title {
+            font-size: 24px;
+            color: #42b883;
+        }
+        .timer {
+            font-size: 18px;
+            color: #42b883;
+        }
+        .add-form {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        input, select, button {
+            padding: 8px;
+            border: 1px solid #42b883;
+            background-color: #161b22;
+            color: #ffffff;
+            border-radius: 4px;
+        }
+        button {
+            cursor: pointer;
+            background-color: #42b883;
+            border-color: #42b883;
+        }
+        button:hover {
+            background-color: #369870;
+        }
+        .filters {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        .bulk-buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .task-list {
+            list-style: none;
+            padding: 0;
+        }
+        .task-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+            border: 1px solid #30363d;
+            margin-bottom: 5px;
+            background-color: #161b22;
+        }
+        .task-item.done .task-name {
+            text-decoration: line-through;
+        }
+        .priority-badge {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        .priority-High { background-color: #ff4444; }
+        .priority-Medium { background-color: #ffaa44; }
+        .priority-Low { background-color: #44ff44; }
+        .edit-input {
+            flex: 1;
+        }
+    </style>
+</head>
+<body>
+    <div id="app"></div>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script>
+        const { createApp, ref, computed, onMounted } = Vue;
+
+        const TaskItem = {
+            props: ['task'],
+            emits: ['toggle', 'edit', 'delete'],
+            setup(props, { emit }) {
+                const isEditing = ref(false);
+                const editName = ref(props.task.name);
+                const editPriority = ref(props.task.priority);
+
+                const handleSave = () => {
+                    emit('edit', props.task.id, editName.value, editPriority.value);
+                    isEditing.value = false;
+                };
+
+                const handleKeyDown = (e) => {
+                    if (e.key === 'Enter') {
+                        handleSave();
+                    } else if (e.key === 'Escape') {
+                        editName.value = props.task.name;
+                        editPriority.value = props.task.priority;
+                        isEditing.value = false;
+                    }
+                };
+
+                return {
+                    isEditing,
+                    editName,
+                    editPriority,
+                    handleSave,
+                    handleKeyDown
+                };
+            },
+            template: `
+                <li :class="['task-item', { done: task.done }]">
+                    <input
+                        type="checkbox"
+                        :checked="task.done"
+                        @change="$emit('toggle', task.id)"
+                    />
+                    <template v-if="isEditing">
+                        <input
+                            class="edit-input"
+                            v-model="editName"
+                            @keydown="handleKeyDown"
+                        />
+                        <select v-model="editPriority">
+                            <option value="High">High</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Low">Low</option>
+                        </select>
+                        <button @click="handleSave">Save</button>
+                    </template>
+                    <template v-else>
+                        <span class="task-name">{{ task.name }}</span>
+                        <span :class="['priority-badge', 'priority-' + task.priority]">{{ task.priority }}</span>
+                        <button @click="isEditing = true">Edit</button>
+                    </template>
+                    <button @click="$emit('delete', task.id)">Delete</button>
+                </li>
+            `
+        };
+
+        const App = {
+            components: { TaskItem },
+            setup() {
+                const tasks = ref([]);
+                const filter = ref('All');
+                const newTaskName = ref('');
+                const newTaskPriority = ref('Medium');
+                const timer = ref('');
+                let inputRef = null;
+
+                const addTask = (name, priority) => {
+                    const id = Date.now() + Math.random();
+                    tasks.value.push({ id, name, priority, done: false });
+                };
+
+                const toggleTask = (id) => {
+                    const task = tasks.value.find(t => t.id === id);
+                    if (task) task.done = !task.done;
+                };
+
+                const editTask = (id, name, priority) => {
+                    const task = tasks.value.find(t => t.id === id);
+                    if (task) {
+                        task.name = name;
+                        task.priority = priority;
+                    }
+                };
+
+                const deleteTask = (id) => {
+                    const index = tasks.value.findIndex(t => t.id === id);
+                    if (index > -1) tasks.value.splice(index, 1);
+                };
+
+                const filteredTasks = computed(() => {
+                    if (filter.value === 'All') return tasks.value;
+                    return tasks.value.filter(task => task.priority === filter.value);
+                });
+
+                const stats = computed(() => {
+                    const total = tasks.value.length;
+                    const active = tasks.value.filter(t => !t.done).length;
+                    const done = total - active;
+                    const high = tasks.value.filter(t => t.priority === 'High').length;
+                    return { total, active, done, high };
+                });
+
+                const bulkRender = (count) => {
+                    const start = performance.now();
+                    const newTasks = [];
+                    for (let i = 0; i < count; i++) {
+                        newTasks.push({
+                            id: Date.now() + Math.random() + i,
+                            name: `Task ${i + 1}`,
+                            priority: ['High', 'Medium', 'Low'][Math.floor(Math.random() * 3)],
+                            done: false
+                        });
+                    }
+                    tasks.value.push(...newTasks);
+                    setTimeout(() => {
+                        const end = performance.now();
+                        timer.value = `Render ${count}: ${(end - start).toFixed(2)}ms`;
+                    }, 0);
+                };
+
+                const bulkUpdate = (count) => {
+                    const start = performance.now();
+                    for (let i = 0; i < Math.min(count, tasks.value.length); i++) {
+                        tasks.value[i].name += ' Updated';
+                    }
+                    setTimeout(() => {
+                        const end = performance.now();
+                        timer.value = `Update ${count}: ${(end - start).toFixed(2)}ms`;
+                    }, 0);
+                };
+
+                const bulkDelete = (count) => {
+                    const start = performance.now();
+                    tasks.value.splice(0, Math.min(count, tasks.value.length));
+                    setTimeout(() => {
+                        const end = performance.now();
+                        timer.value = `Delete ${count}: ${(end - start).toFixed(2)}ms`;
+                    }, 0);
+                };
+
+                const handleAdd = () => {
+                    if (newTaskName.value.trim()) {
+                        addTask(newTaskName.value.trim(), newTaskPriority.value);
+                        newTaskName.value = '';
+                        if (inputRef) inputRef.focus();
+                    }
+                };
+
+                const handleKeyDown = (e) => {
+                    if (e.key === 'Enter') {
+                        handleAdd();
+                    }
+                };
+
+                onMounted(() => {
+                    inputRef = document.querySelector('#task-input');
+                    if (inputRef) inputRef.focus();
+                });
+
+                return {
+                    tasks,
+                    filter,
+                    newTaskName,
+                    newTaskPriority,
+                    timer,
+                    filteredTasks,
+                    stats,
+                    addTask,
+                    toggleTask,
+                    editTask,
+                    deleteTask,
+                    bulkRender,
+                    bulkUpdate,
+                    bulkDelete,
+                    handleAdd,
+                    handleKeyDown
+                };
+            },
+            template: `
+                <div class="container">
+                    <div class="header">
+                        <h1 class="title">Vue Todo Benchmark</h1>
+                        <div class="timer">{{ timer }}</div>
+                    </div>
+                    <div class="add-form">
+                        <input
+                            id="task-input"
+                            type="text"
+                            placeholder="Task name"
+                            v-model="newTaskName"
+                            @keydown="handleKeyDown"
+                        />
+                        <select v-model="newTaskPriority">
+                            <option value="High">High</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Low">Low</option>
+                        </select>
+                        <button @click="handleAdd">Add Task</button>
+                    </div>
+                    <div class="filters">
+                        <button
+                            v-for="f in ['All', 'High', 'Medium', 'Low']"
+                            :key="f"
+                            @click="filter = f"
+                            :style="{ backgroundColor: filter === f ? '#42b883' : '#161b22' }"
+                        >
+                            {{ f }}
+                        </button>
+                    </div>
+                    <div class="stats">
+                        <span>Total: {{ stats.total }}</span>
+                        <span>Active: {{ stats.active }}</span>
+                        <span>Done: {{ stats.done }}</span>
+                        <span>High Priority: {{ stats.high }}</span>
+                    </div>
+                    <div class="bulk-buttons">
+                        <button @click="bulkRender(100)">Render 100</button>
+                        <button @click="bulkRender(500)">Render 500</button>
+                        <button @click="bulkRender(1000)">Render 1000</button>
+                        <button @click="bulkUpdate(50)">Update 50</button>
+                        <button @click="bulkDelete(50)">Delete 50</button>
+                    </div>
+                    <ul class="task-list">
+                        <task-item
+                            v-for="task in filteredTasks"
+                            :key="task.id"
+                            :task="task"
+                            @toggle="toggleTask"
+                            @edit="editTask"
+                            @delete="deleteTask"
+                        />
+                    </ul>
+                </div>
+            `
+        };
+
+        createApp(App).mount('#app');
+    </script>
+</body>
+</html>
